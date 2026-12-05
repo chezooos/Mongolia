@@ -14,6 +14,7 @@
 :root{--gold:#f2c14e;--red:#c8323c;--ink:#1a1f3d;--pan:#1b2150;--edge:#0a0f2c;--f:'Galmuri11','Galmuri9',system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 html,body{margin:0;height:100%;background:#070b24;color:#fff;font:15px/1.45 var(--f);overflow:hidden;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
 button,input{font:inherit}
 #g{position:fixed;left:0;top:0;image-rendering:pixelated;image-rendering:crisp-edges;touch-action:none;display:block}
@@ -81,10 +82,18 @@ body.touch.on #touch{display:block}body.touch #keys{display:none!important}
 body.touch #prompt{bottom:calc(228px + env(safe-area-inset-bottom))}
 body.touch #chat{bottom:auto;top:calc(max(8px,env(safe-area-inset-top)) + 40px)}
 body.touch #log{top:calc(max(8px,env(safe-area-inset-top)) + 76px)}
+#tb{display:flex;flex-direction:column;align-items:center;gap:10px}
+#tSmall{display:flex;gap:6px}
+#tb #tSmall button{width:46px;height:40px;font-size:12px;background:#e8e2cf;color:var(--ink)}
+#tb #tAct{width:86px;height:86px;border-radius:50%;font-size:14px;line-height:1.15;padding:4px;background:var(--red);color:#fff;word-break:keep-all}
+body.touch .pbtn kbd{display:none}body.touch #log p{font-size:12px}
+body.touch #hud{font-size:12px;gap:5px}body.touch #hud>span{padding:1px 7px}
+body.touch #log{width:min(300px,42vw);font-size:12px;gap:2px}body.touch #log p:nth-last-child(n+4){display:none}body.touch #log.open p{display:block}
+@media(max-height:520px){.panel{padding:12px 14px}.panel h2{font-size:18px;margin-bottom:6px}.sub{margin-bottom:8px;font-size:13px}.pbtn{min-height:38px;padding:6px 10px;margin:0;font-size:14px}#menuL{display:grid;grid-template-columns:1fr 1fr;gap:6px}.sbtn{min-height:38px}}
 </style>
 <div id="touch">
   <div id="stick" aria-label="이동 조이스틱"><div id="knob"></div></div>
-  <div id="tb"><button id="tChat">채팅</button><button id="tMenu">메뉴</button><button id="tMap">지도</button><button id="tCam">낙타</button><button id="tAct">행동</button></div>
+  <div id="tb"><div id="tSmall"><button id="tMap">지도</button><button id="tChat">채팅</button><button id="tMenu">메뉴</button></div><button id="tAct">행동</button></div><button id="tCam" hidden>낙타</button>
 </div>
 
 <style>
@@ -205,6 +214,7 @@ body.touch #log{top:calc(max(8px,env(safe-area-inset-top)) + 76px)}
 <script>
 {
 const $=id=>document.getElementById(id);
+const TOUCH=matchMedia('(pointer:coarse)').matches||'ontouchstart' in window;
 const cv=$('g'),M=cv.getContext('2d'),wc=document.createElement('canvas'),G=wc.getContext('2d'),skyC=document.createElement('canvas');
 const FIRE_Y=.3,BRIDGE_Y=.5;
 const AREAS={
@@ -410,7 +420,7 @@ function glowSpr(rx,ry,col){return cached('w'+rx+','+ry+col,()=>{const c=mk(rx*2
 
 /* ---------- 화면 ---------- */
 let W=320,H=180,S=3,KX=1,HY=100,oy=0,look=0,N=0,Wm=0,hour=12,camX=0,groundC=null,skyKey='',skyTop='#4f9be6';
-function resize(){const dpr=window.devicePixelRatio||1,dw=Math.round(innerWidth*dpr),dh=Math.round(innerHeight*dpr);S=Math.max(1,Math.floor(Math.min(dw/190,dh/230)));W=Math.ceil(dw/S);H=Math.ceil(dh/S);KX=S/dpr;cv.width=wc.width=W;cv.height=wc.height=H;cv.style.width=W*KX+'px';cv.style.height=H*KX+'px';HY=Math.round(H*.5);M.imageSmoothingEnabled=G.imageSmoothingEnabled=false;TEX=null;EDGE.clear();skyKey='';IBG.clear()}
+function resize(){const dpr=window.devicePixelRatio||1,dw=Math.round(innerWidth*dpr),dh=Math.round(innerHeight*dpr);S=Math.max(1,Math.floor(TOUCH?Math.min(dw/180,dh/150):Math.min(dw/190,dh/230)));W=Math.ceil(dw/S);H=Math.ceil(dh/S);KX=S/dpr;cv.width=wc.width=W;cv.height=wc.height=H;cv.style.width=W*KX+'px';cv.style.height=H*KX+'px';HY=Math.round(H*.5);M.imageSmoothingEnabled=G.imageSmoothingEnabled=false;TEX=null;EDGE.clear();skyKey='';IBG.clear()}
 addEventListener('resize',resize);
 const gyOf=y=>Math.round(HY+oy+LT+y*(H-HY-LT-12));
 
@@ -828,7 +838,7 @@ function targets(){const L=[];
 function act(){if(!started)return;audio();
   if(me.ac&&me.ac.k==='mal')return finishMal();
   if(me.ac&&me.ac.k==='fish')return reelFish();
-  const T=targets();if(!T.length)return flash('가까이에 할 수 있는 게 없어요');
+  const T=targets();if(!T.length&&touch)return camelKey();if(!T.length)return flash('가까이에 할 수 있는 게 없어요');
   const all=[];for(const t of T)for(const a of t.acts)all.push([T.length>1||t.acts.length>1?`${t.name} · ${a[0]}`:a[0],a[1]]);
   if(all.length===1)return all[0][1]();openMenu('무엇을 할까요?',all)}
 
@@ -907,7 +917,7 @@ function openCreator(first){draft=prof.lk.slice();$('inName').value=prof.n;$('in
 $('rnd').onclick=()=>{draft.splice(0,draft.length,...rndArr(LKL));buildTabs($('creaOpts'),CTABS,draft,drawPreviewChar,tabState.c);drawPreviewChar()};
 $('creaGo').onclick=()=>{prof.n=$('inName').value.replace(/\s+/g,' ').trim().slice(0,10)||'여행자';prof.cam=$('inCam').value.replace(/\s+/g,' ').trim().slice(0,10)||'모래';prof.lk=draft.slice();save();
   const first=!started;closeUI();if(first){started=true;audio();bgmUnlock();checkRot();fs();autoGer();$('keys').hidden=false;document.body.classList.add('on');setTimeout(()=>{$('keys').style.opacity=0},14000);
-    sys(`초원에 도착했어요. ${J(prof.cam,'이','가')} 옆에서 기다려요.`);sys('모닥불 근처에서 E(행동)를 누르면 밥, 장작, 마시멜로, 풍등을 할 수 있어요.')}
+    sys(`초원에 도착했어요. ${J(prof.cam,'이','가')} 옆에서 기다려요.`);sys(touch?'모닥불 근처에서 행동 버튼을 누르면 밥, 장작, 마시멜로, 풍등을 할 수 있어요.':'모닥불 근처에서 E(행동)를 누르면 밥, 장작, 마시멜로, 풍등을 할 수 있어요.')}
   sendPresence(true)};
 function drawPreviewGer(){const c=$('pvG'),g=c.getContext('2d');g.imageSmoothingEnabled=false;g.fillStyle='#7fbfe8';g.fillRect(0,0,120,72);g.fillStyle='#8cbf5a';g.fillRect(0,56,120,16);g.fillStyle='#a6d46e';g.fillRect(0,56,120,1);
   g.drawImage(gerSprite(draftH),30,6);[-44,-24,24,44].forEach((off,i)=>{const id=draftH[5+i];if(!id)return;const it=itemSprite(id);g.drawImage(it,Math.round(60+off-it.width/2),65-it.height)});
@@ -1076,6 +1086,7 @@ function frame(now){
   if(flashT>0)flashT-=dt;
   let pr='',kb='';
   if(started&&!ui&&!chatOpen()){if(flashT>0)pr=flashMsg;else if(me.ac&&me.ac.k==='mal'){kb='E';pr='마시멜로 꺼내기'}else{const T2=targets();if(T2.length){kb='E';pr=T2.length>1?T2.map(t=>t.name).join(' · '):`${T2[0].name} · ${T2[0].acts.map(a=>a[0]).join(' / ')}`}else if(me.po===2&&N>.4)pr='별똥별을 누르면 소원을 빌 수 있어요';else if(me.calling)pr=`${J(prof.cam,'이','가')} 오고 있어요…`}}
+  if(touch){if(flashT<=0){pr='';kb=''}const ta=$('tAct');let lb='행동';if(started&&!ui){if(me.ac&&me.ac.k==='mal')lb='꺼내기';else if(me.ac&&me.ac.k==='fish')lb='당기기!';else{const T3=targets();if(T3.length){const t=T3[0];lb=T3.length===1&&t.acts.length===1?t.acts[0][0]:t.name}else lb=me.r?'내리기':nearCamel()?'타기':'낙타 부르기'}}if(ta.textContent!==lb)ta.textContent=lb}
   const pkey=kb+pr;if(pkey!==lastPrompt){lastPrompt=pkey;const p=$('prompt');p.hidden=!pr;p.textContent='';if(kb&&!touch){const k=document.createElement('kbd');k.textContent=kb;p.append(k)}p.append(document.createTextNode(kb&&touch?`행동 버튼 · ${pr}`:pr))}
   $('fullB').style.width=Math.round(prof.full)+'%';
   const hh=Math.floor(hour),mm=Math.floor((hour-hh)*6)*10,c=`${String(hh).padStart(2,'0')}:${String(mm).padStart(2,'0')} · ${hour<5?'깊은 밤':hour<7?'새벽':hour<11?'아침':hour<17?'낮':hour<19.6?'노을':'밤'}`;
