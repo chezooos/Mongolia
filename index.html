@@ -606,6 +606,25 @@ function sendPresence(force){if(!room||!started)return;
 function setWho(){let c=1;if(room)for(const p of room.peers())if(!p.sameTab&&others.has(p.peer))c++;$('who').textContent=room?(c>1?`함께 ${c}명`:'친구를 기다리는 중'):'혼자 여행 중'}
 /* 깃허브 등 claude.ai 밖에서는 브라우저끼리 직접 연결(WebRTC, Trystero) */
 const ROOM_CODE=((new URLSearchParams(location.search).get('room')||location.hash.slice(1)||'main').replace(/[^a-zA-Z0-9_-]/g,'').slice(0,24))||'main';
+async function mqttRoom(){
+  let mq=null;for(const u of['https://esm.sh/mqtt@5','https://cdn.jsdelivr.net/npm/mqtt@5/dist/mqtt.esm.js','https://unpkg.com/mqtt@5/dist/mqtt.esm.js']){try{const m=await import(u);const c=m.connect||(m.default&&m.default.connect);if(c){mq=c;break}}catch(e){}}
+  if(!mq)return null;
+  const myId=Math.random().toString(36).slice(2,12),base=`mongol-chowon/v1/${ROOM_CODE}/`,topic=base+'p/'+myId,map=new Map(),subs=[],clients=[],dec=new TextDecoder();let mine={};
+  const BROKERS=['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt','wss://test.mosquitto.org:8081'];
+  const onMsg=(t,payload)=>{const id=String(t).slice((base+'p/').length);if(!id||id===myId)return;const txt=typeof payload==='string'?payload:dec.decode(payload);
+    if(!txt){const p=map.get(id)||{peer:id};map.delete(id);for(const f of subs)f({left:[p],joined:[],updated:[],peers:[]});return}
+    let data;try{data=JSON.parse(txt)}catch(e){return}if(data&&typeof data==='object')map.set(id,{peer:id,by:null,isMe:false,sameTab:false,kind:'viewer',guest:false,presence:data,updatedAt:Date.now()})};
+  await new Promise(res=>{let pending=BROKERS.length,done=false;const fin=()=>{if(!done){done=true;res()}};setTimeout(fin,8000);
+    for(const url of BROKERS){let c;try{c=mq(url,{clientId:'mc_'+myId+'_'+Math.random().toString(36).slice(2,6),clean:true,connectTimeout:6000,reconnectPeriod:4000,keepalive:30,will:{topic,payload:'',qos:0,retain:false}})}catch(e){if(--pending===0)fin();continue}
+      let first=true;
+      c.on('connect',()=>{c.subscribe(base+'p/+');if(!clients.includes(c))clients.push(c);try{c.publish(topic,JSON.stringify(mine))}catch(e){}if(first){first=false;if(--pending===0)fin();setTimeout(fin,1500)}});
+      c.on('message',onMsg);c.on('error',()=>{});
+      setTimeout(()=>{if(first){first=false;try{c.end(true)}catch(e){}if(--pending===0)fin()}},7000)}});
+  if(!clients.length)return null;
+  addEventListener('pagehide',()=>{for(const c of clients)try{c.publish(topic,'')}catch(e){}});
+  return{presence:async o=>{mine=o;const sj=JSON.stringify(o);for(const c of clients)if(c.connected)try{c.publish(topic,sj)}catch(e){}},
+    peers:()=>{const now=Date.now(),L=[];for(const[id,p]of map){if(now-p.updatedAt>12000){map.delete(id);continue}L.push(p)}L.push({peer:myId,by:null,isMe:true,sameTab:true,kind:'viewer',guest:false,presence:mine,updatedAt:now});return L},
+    onPeers:f=>{subs.push(f);return()=>{}},net:'mqtt'}}
 async function p2pRoom(){
   let mod=null;for(const u of['https://esm.sh/trystero@0.21','https://esm.sh/trystero','https://cdn.jsdelivr.net/npm/trystero/+esm']){try{const m=await import(u);if(m&&m.joinRoom){mod=m;break}}catch(e){}}
   if(!mod)return null;
@@ -620,7 +639,7 @@ async function p2pRoom(){
 (async()=>{
   const inClaude=!!(window.claude&&window.claude.use);
   try{room=inClaude?await window.claude.use('room'):null}catch(e){room=null}
-  if(!room&&!inClaude){$('who').textContent='친구 찾는 중…';room=await p2pRoom()}
+  if(!room&&!inClaude){$('who').textContent='접속 중…';room=await mqttRoom();if(!room)room=await p2pRoom()}
   if(!room){setWho();return}
   roomStart=performance.now();
   room.onPeers(ch=>{for(const p of ch.left){const n=nameOf.get(p.peer);if(n&&others.has(p.peer))sys(n+'님이 초원을 떠났어요');others.delete(p.peer)}setWho()},()=>{room=null;others.clear();setWho()});
